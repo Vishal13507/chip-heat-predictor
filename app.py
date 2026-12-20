@@ -263,6 +263,30 @@ with die_tab:
     with st.expander("See the table"):
         st.table(die_rows)
 
+# --- Read the uploaded CSV ---
+def read_temps(uploaded):
+    """Return (data, problem, rows skipped). problem is "" if all is well."""
+    try:
+        data = pd.read_csv(uploaded)
+    except (pd.errors.EmptyDataError, pd.errors.ParserError,
+            UnicodeDecodeError):
+        return None, ("Could not read this file. Save it as a plain CSV "
+                      "(UTF-8) and upload it again."), 0
+
+    # "time_s, temp_c" has a space before temp_c, so trim the names
+    data.columns = data.columns.str.strip()
+    if "time_s" not in data.columns or "temp_c" not in data.columns:
+        return None, "The CSV needs the column names time_s and temp_c.", 0
+
+    # Text or blank temperatures become "missing", then are removed
+    data["temp_c"] = pd.to_numeric(data["temp_c"], errors="coerce")
+    skipped = data["temp_c"].isna().sum()
+    data = data.dropna(subset=["temp_c"])
+    if data.empty:
+        return None, "The CSV has no temperature readings.", skipped
+    return data, "", skipped
+
+
 # --- Compare with a measurement ---
 with measure_tab:
     st.write("Upload a CSV with two columns: time_s, temp_c")
@@ -279,12 +303,13 @@ with measure_tab:
     uploaded = st.file_uploader("Measured temperatures (CSV)", type="csv")
 
     if uploaded is not None:
-        data = pd.read_csv(uploaded)
-        if "time_s" not in data.columns or "temp_c" not in data.columns:
-            st.error("The CSV needs the column names time_s and temp_c.")
-        elif data.empty:
-            st.error("The CSV has no readings.")
+        data, problem, skipped = read_temps(uploaded)
+        if problem:
+            st.error(problem)
         else:
+            if skipped:
+                st.warning(f"Skipped {skipped} rows with no number in temp_c.")
+
             # The model is steady-state, so only use the end of the run
             last = data["temp_c"].tail(10)
             measured_c = last.mean()
