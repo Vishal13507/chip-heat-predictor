@@ -97,3 +97,26 @@ def junction_temp_from_stack(current_a, rds_on_ohm, layers, area_m2,
     tj = junction_temp(power_w, total_rth, t_ambient_c)
 
     return tj, rth_list
+
+
+def sweep_thickness(layers, layer_index, material, thicknesses_m, current_a,
+                    rds_on_ohm, area_m2, h, heatsink_area_m2, t_ambient_c):
+    """Return one Tj (degrees C) for each thickness of one layer.
+
+    Only the layer at layer_index changes. All other layers stay the same.
+
+    layers        -- list of (material name, thickness in meters)
+    layer_index   -- which layer to change (0 = the die)
+    material      -- material to use for that layer
+    thicknesses_m -- list of thicknesses to try, in meters
+    The rest are the same as in junction_temp_from_stack.
+    """
+    tj_list = []
+    for thickness_m in thicknesses_m:
+        trial = list(layers)  # copy, so the original stack is not changed
+        trial[layer_index] = (material, thickness_m)
+        tj, rth_list = junction_temp_from_stack(
+            current_a, rds_on_ohm, trial, area_m2, h, heatsink_area_m2,
+            t_ambient_c)
+        tj_list.append(tj)
+    return tj_list

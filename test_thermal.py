@@ -8,6 +8,7 @@ from thermal import (
     junction_temp_from_stack,
     layer_rth,
     stack_rth,
+    sweep_thickness,
 )
 
 # isclose() is used because decimals in Python have tiny rounding errors,
@@ -66,6 +67,21 @@ def test_materials():
         assert MATERIALS[name] > 0
 
 
+def test_sweep_thickness():
+    # P = 2 W, convection = 10 C/W, copper layer = 0.025 C/W
+    # pad 0.3 mm = 1 C/W -> Tj = 25 + 2 * 11.025 = 47.05 C
+    # pad 0.6 mm = 2 C/W -> Tj = 25 + 2 * 12.025 = 49.05 C
+    layers = [("copper", 0.001), ("thermal_pad", 0.0003)]
+    tj_list = sweep_thickness(
+        layers, 1, "thermal_pad", [0.0003, 0.0006], current_a=10,
+        rds_on_ohm=0.02, area_m2=0.0001, h=10, heatsink_area_m2=0.01,
+        t_ambient_c=25)
+
+    assert isclose(tj_list[0], 47.05)
+    assert isclose(tj_list[1], 49.05)
+    assert layers[1] == ("thermal_pad", 0.0003)  # original not changed
+
+
 # Lets you run this file directly with: python3 test_thermal.py
 if __name__ == "__main__":
     test_junction_temp()
@@ -75,4 +91,5 @@ if __name__ == "__main__":
     test_conduction_loss()
     test_junction_temp_from_stack()
     test_materials()
+    test_sweep_thickness()
     print("All tests passed")

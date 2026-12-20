@@ -7,7 +7,8 @@ All the physics lives in thermal.py. This file only handles the screen.
 import pandas as pd
 import streamlit as st
 
-from thermal import MATERIALS, conduction_loss, junction_temp_from_stack
+from thermal import (MATERIALS, conduction_loss, junction_temp_from_stack,
+                     sweep_thickness)
 
 st.title("Chip Heat Predictor")
 
@@ -79,6 +80,37 @@ st.table(rows)
 # The biggest resistance is the bottleneck
 worst = max(rows, key=lambda row: row["Rth (°C/W)"])
 st.info(f"Bottleneck: {worst['Layer']} ({worst['Rth (°C/W)']} °C/W)")
+
+# --- Sweep: change one layer and watch Tj ---
+st.header("Thickness and material sweep")
+
+layer_names = [label for label, material, mm in default_layers]
+sweep_label = st.selectbox("Layer to sweep", layer_names,
+                           index=layer_names.index("Thermal pad"))
+sweep_index = layer_names.index(sweep_label)
+
+current_material, current_m = layers[sweep_index]
+sweep_materials = st.multiselect("Materials to compare", material_names,
+                                 default=[current_material])
+max_mm = st.number_input("Sweep up to thickness (mm)", min_value=0.1,
+                         value=max(current_m * 1000 * 2, 0.1))
+
+# 21 evenly spaced thicknesses from 0 to max_mm
+thicknesses_mm = [max_mm * i / 20 for i in range(21)]
+thicknesses_m = [mm / 1000 for mm in thicknesses_mm]
+
+if sweep_materials:
+    columns = {"Thickness (mm)": thicknesses_mm}  # one Tj column per material
+    for material in sweep_materials:
+        columns[material] = sweep_thickness(
+            layers, sweep_index, material, thicknesses_m, current_a,
+            rds_on_ohm, area_m2, h, heatsink_area_m2, t_ambient_c)
+    st.line_chart(pd.DataFrame(columns), x="Thickness (mm)",
+                  y=sweep_materials, y_label="Tj (°C)")
+    st.caption("1D model: heat does not spread sideways, so a thicker layer "
+               "always reads hotter.")
+else:
+    st.write("Pick at least one material.")
 
 # --- Compare with a measurement ---
 st.header("Compare with measured data")
