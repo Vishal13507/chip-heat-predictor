@@ -12,6 +12,20 @@ HOT = (232, 130, 92)   # coral (red, green, blue)
 COOL = (74, 128, 130)  # muted teal
 
 
+# Screen names for materials whose code name looks odd. ₂ ₃ ₄ are subscripts.
+PRETTY_NAMES = {
+    "thermal_pad": "thermal pad",
+    "IMS_dielectric": "IMS dielectric",
+    "Al2O3": "Al₂O₃",
+    "Si3N4": "Si₃N₄",
+}
+
+
+def pretty(name):
+    """Return the name to show on screen (unchanged if it is not listed)."""
+    return PRETTY_NAMES.get(name, name)
+
+
 def heat_color(fraction, shade=1.0):
     """Return a color between COOL (fraction 0) and HOT (fraction 1).
 
@@ -111,7 +125,7 @@ def stack_drawing(layer_names, materials, drops_c, tj_c, t_ambient_c):
         labels += (f'<path d="M{cx + half_widths[i] + 8} {y} H390" '
                    f'stroke="{LINE}" stroke-dasharray="3 4"/>')
         labels += words(400, y - 4, layer_names[i], 15, bold=True)
-        labels += words(400, y + 14, f"{materials[i]} · drops "
+        labels += words(400, y + 14, f"{pretty(materials[i])} · drops "
                         f"{drops_c[i]:.2f} °C", 12, FAINT)
         labels += words(645, y + 5, f"{temp:.1f} °C", 17,
                         heat_color(fraction), "end", True)
@@ -136,7 +150,7 @@ def stack_drawing(layer_names, materials, drops_c, tj_c, t_ambient_c):
 def flow_chart(current_a, rds_on_mohm, power_w, total_rth, t_ambient_c, tj_c):
     """Return a left-to-right chart of how Tj is calculated, as SVG text."""
     boxes = [
-        ("Current and R_ds(on)", f"{current_a:g} A, {rds_on_mohm:g} mΩ"),
+        ("Current and R<tspan dy='3' font-size='8'>ds(on)</tspan>", f"{current_a:g} A, {rds_on_mohm:g} mΩ"),
         ("Heat  P = I² × R", f"{power_w:.2f} W"),
         ("Rise  P × Rth", f"{power_w * total_rth:.1f} °C"),
         ("Tj = air + rise", f"{tj_c:.1f} °C"),

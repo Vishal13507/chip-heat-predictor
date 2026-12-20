@@ -13,7 +13,7 @@ from thermal import (MATERIALS, compare_substrates, conduction_loss,
                      junction_temp_from_stack, parallel_rth,
                      sweep_thickness)
 from thermal2d import die_size_error, solve_plate_2d
-from visuals import flow_chart, heat_map, stack_drawing
+from visuals import flow_chart, heat_map, pretty, stack_drawing
 
 st.set_page_config(page_title="Chip Heat Predictor",
                    page_icon="assets/logo.svg")
@@ -28,21 +28,24 @@ title_col.caption("How hot will your transistor get? "
 # Empty box near the top. It is filled after the math is done.
 summary = st.container()
 
+# R_ds(on) with a real subscript. Streamlit reads $...$ as math.
+RDS = r"$R_{ds(on)}$"
+
 # --- Inputs: MOSFET and air (left sidebar) ---
 st.sidebar.header("Your transistor")
 current_a = st.sidebar.number_input("Current (A)", min_value=0.0, value=10.0)
-rds_on_mohm = st.sidebar.number_input("On-resistance R_ds(on) (mOhm)",
+rds_on_mohm = st.sidebar.number_input(f"On-resistance {RDS} (mOhm)",
                                       min_value=0.0, value=7.0)
 t_ambient_c = st.sidebar.number_input("Ambient temperature (°C)", value=25.0)
 
 # Rds_on grows as the chip heats up, which makes more heat (a feedback loop)
-self_heating = st.sidebar.toggle("R_ds(on) rises with heat", value=False,
-                                 help="Treat R_ds(on) above as the 25 °C "
+self_heating = st.sidebar.toggle(f"{RDS} rises with heat", value=False,
+                                 help=f"Treat {RDS} above as the 25 °C "
                                       "datasheet value.")
 alpha_per_c = st.sidebar.number_input(
     "Rise per °C (alpha, 1/°C)", min_value=0.0, value=0.005, step=0.001,
     format="%.3f", disabled=not self_heating,
-    help="0.005 means R_ds(on) is 1.5x larger at 125 °C than at 25 °C.")
+    help=f"0.005 means {RDS} is 1.5x larger at 125 °C than at 25 °C.")
 
 st.sidebar.header("Cooling")
 area_mm2 = st.sidebar.number_input("Heat flow area (mm²)", min_value=1.0,
@@ -70,7 +73,8 @@ layers = []  # list of (material name, thickness in meters)
 for label, default_material, default_mm in default_layers:
     left, right = layer_box.columns(2)
     material = left.selectbox(f"{label} material", material_names,
-                              index=material_names.index(default_material))
+                              index=material_names.index(default_material),
+                              format_func=pretty)
     thickness_mm = right.number_input(f"{label} thickness (mm)",
                                       min_value=0.0, value=default_mm)
     layers.append((material, thickness_mm / 1000))  # mm -> m
@@ -107,9 +111,9 @@ if self_heating:
         col2.metric("Heat produced",
                     f"{conduction_loss(current_a, hot_rds_ohm):.2f} W",
                     border=True)
-        summary.caption(f"R_ds(on) rose from {rds_on_mohm:.2f} to "
+        summary.caption(f"{RDS} rose from {rds_on_mohm:.2f} to "
                         f"{hot_rds_ohm * 1000:.2f} mOhm. Settled in {loops} "
-                        "loops. The tabs below keep R_ds(on) fixed.")
+                        f"loops. The tabs below keep {RDS} fixed.")
 else:
     col1.metric("Junction temperature", f"{tj:.1f} °C", border=True)
     col2.metric("Heat produced", f"{power_w:.2f} W", border=True)
@@ -136,7 +140,7 @@ rows = []
 for label, (name, rth) in zip(labels, rth_list):
     rows.append({
         "Layer": label,
-        "Material": name,
+        "Material": pretty(name),
         "Rth (°C/W)": round(rth, 3),
         "Temp rise (°C)": round(power_w * rth, 2),
     })
@@ -169,7 +173,8 @@ with sweep_tab:
 
     current_material, current_m = layers[sweep_index]
     sweep_materials = st.multiselect("Materials to compare", material_names,
-                                     default=[current_material])
+                                     default=[current_material],
+                                     format_func=pretty)
     max_mm = st.number_input("Sweep up to thickness (mm)", min_value=0.1,
                              value=max(current_m * 1000 * 2, 0.1))
 
@@ -180,11 +185,11 @@ with sweep_tab:
     if sweep_materials:
         columns = {"Thickness (mm)": thicknesses_mm}  # one Tj column each
         for material in sweep_materials:
-            columns[material] = sweep_thickness(
+            columns[pretty(material)] = sweep_thickness(
                 layers, sweep_index, material, thicknesses_m, current_a,
                 rds_on_ohm, area_m2, h, heatsink_area_m2, t_ambient_c)
         st.line_chart(pd.DataFrame(columns), x="Thickness (mm)",
-                      y=sweep_materials, y_label="Tj (°C)")
+                      y=[pretty(m) for m in sweep_materials], y_label="Tj (°C)")
         st.caption("1D model: heat does not spread sideways, so a thicker "
                    "layer always reads hotter.")
     else:
@@ -199,14 +204,14 @@ with cooling_tab:
             layers, layer_names.index("Substrate"), current_a, rds_on_ohm,
             area_m2, h, heatsink_area_m2, t_ambient_c):
         substrate_rows.append({
-            "Substrate": name,
+            "Substrate": pretty(name),
             "Substrate Rth (°C/W)": round(rth, 3),
             "Tj (°C)": round(substrate_tj, 2),
         })
     st.bar_chart(pd.DataFrame(substrate_rows), x="Substrate",
                  y="Substrate Rth (°C/W)")
     st.table(substrate_rows)
-    st.caption("Typical thicknesses: Al2O3 and AlN 0.63 mm, Si3N4 0.32 mm. "
+    st.caption("Typical thicknesses: Al₂O₃ and AlN 0.63 mm, Si₃N₄ 0.32 mm. "
                "IMS is 35 µm copper + 0.1 mm insulator + 1.5 mm aluminum.")
 
     st.subheader("Cool both sides?")
