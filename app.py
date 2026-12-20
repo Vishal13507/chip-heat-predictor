@@ -1,0 +1,80 @@
+"""Streamlit web app for the 1D thermal calculator.
+
+Run it with:  streamlit run app.py
+All the physics lives in thermal.py. This file only handles the screen.
+"""
+
+import streamlit as st
+
+from thermal import MATERIALS, conduction_loss, junction_temp_from_stack
+
+st.title("Chip Heat Predictor")
+
+# --- Inputs: MOSFET and air (left sidebar) ---
+st.sidebar.header("Operating point")
+current_a = st.sidebar.number_input("Current (A)", min_value=0.0, value=10.0)
+rds_on_mohm = st.sidebar.number_input("R_ds(on) (mOhm)", min_value=0.0, value=7.0)
+t_ambient_c = st.sidebar.number_input("Ambient temperature (°C)", value=25.0)
+
+st.sidebar.header("Area and cooling")
+area_mm2 = st.sidebar.number_input("Heat flow area (mm²)", min_value=1.0, value=25.0)
+h = st.sidebar.number_input("Convection h (W/m²K)", min_value=1.0, value=10.0)
+heatsink_cm2 = st.sidebar.number_input("Heatsink surface area (cm²)", min_value=1.0, value=100.0)
+
+# --- Inputs: the layers, from the die down to the heatsink ---
+st.header("Layers (die to heatsink)")
+
+# (label, default material, default thickness in mm)
+default_layers = [
+    ("Die", "silicon", 0.2),
+    ("Solder", "SAC305", 0.1),
+    ("Substrate", "Al2O3", 0.63),
+    ("Thermal pad", "thermal_pad", 0.5),
+    ("Heatsink base", "aluminum", 3.0),
+]
+
+material_names = list(MATERIALS)
+layers = []  # list of (material name, thickness in meters)
+
+for label, default_material, default_mm in default_layers:
+    left, right = st.columns(2)
+    material = left.selectbox(f"{label} material", material_names,
+                              index=material_names.index(default_material))
+    thickness_mm = right.number_input(f"{label} thickness (mm)",
+                                      min_value=0.0, value=default_mm)
+    layers.append((material, thickness_mm / 1000))  # mm -> m
+
+# --- Calculate (thermal.py wants SI units) ---
+rds_on_ohm = rds_on_mohm / 1000       # mOhm -> ohm
+area_m2 = area_mm2 / 1e6              # mm^2 -> m^2
+heatsink_area_m2 = heatsink_cm2 / 1e4  # cm^2 -> m^2
+
+tj, rth_list = junction_temp_from_stack(
+    current_a, rds_on_ohm, layers, area_m2, h, heatsink_area_m2, t_ambient_c)
+
+power_w = conduction_loss(current_a, rds_on_ohm)
+total_rth = sum(rth for name, rth in rth_list)
+
+# --- Results ---
+st.header("Results")
+col1, col2, col3 = st.columns(3)
+col1.metric("Junction temp Tj", f"{tj:.1f} °C")
+col2.metric("Power loss", f"{power_w:.2f} W")
+col3.metric("Total Rth", f"{total_rth:.2f} °C/W")
+
+# Same order as rth_list: five layers, then convection
+labels = [label for label, material, mm in default_layers] + ["Convection"]
+
+rows = []
+for label, (name, rth) in zip(labels, rth_list):
+    rows.append({
+        "Layer": label,
+        "Material": name,
+        "Rth (°C/W)": round(rth, 3),
+        "Temp rise (°C)": round(power_w * rth, 2),
+    })
+st.table(rows)
+
+# The biggest resistance is the bottleneck
+worst = max(rows, key=lambda row: row["Rth (°C/W)"])
+st.info(f"Bottleneck: {worst['Layer']} ({worst['Rth (°C/W)']} °C/W)")
