@@ -9,3 +9,91 @@ def junction_temp(power_w, rth_c_per_w, t_ambient_c):
     """
     # Temperature rise above ambient = power * thermal resistance
     return t_ambient_c + power_w * rth_c_per_w
+
+
+# Thermal conductivity k, in W/(m*K), at about room temperature.
+# These are typical values. Real parts vary with grade and temperature,
+# so use the datasheet number when you have one.
+MATERIALS = {
+    "silicon": 150,
+    "SiC": 370,
+    "GaN": 130,
+    "SAC305": 58,      # lead-free solder
+    "copper": 400,
+    "aluminum": 205,   # heatsink alloys are roughly 170-220
+    "Al2O3": 24,       # alumina ceramic
+    "AlN": 170,        # aluminum nitride ceramic
+    "Si3N4": 80,       # silicon nitride ceramic (varies a lot by grade)
+    "FR4": 0.3,        # normal PCB material, a poor conductor
+    "thermal_pad": 3,
+}
+
+
+def layer_rth(thickness_m, k, area_m2):
+    """Return the thermal resistance of one flat layer, in C/W.
+
+    thickness_m -- layer thickness in meters
+    k           -- thermal conductivity in W/(m*K)
+    area_m2     -- area the heat flows through, in square meters
+    """
+    return thickness_m / (k * area_m2)
+
+
+def stack_rth(layers, area_m2):
+    """Return the total thermal resistance of layers in series, in C/W.
+
+    layers  -- list of (material name, thickness in meters)
+    area_m2 -- area the heat flows through, in square meters
+    """
+    total = 0
+    for material, thickness_m in layers:
+        total += layer_rth(thickness_m, MATERIALS[material], area_m2)
+    return total
+
+
+def heatsink_rth(h, area_m2):
+    """Return the thermal resistance from a surface to the air, in C/W.
+
+    h       -- convection coefficient in W/(m^2*K)
+    area_m2 -- surface area touching the air, in square meters
+    """
+    return 1 / (h * area_m2)
+
+
+def conduction_loss(current_a, rds_on_ohm):
+    """Return the heat made by a MOSFET that is on, in watts.
+
+    current_a  -- current through the MOSFET, in amps
+    rds_on_ohm -- on-resistance, in ohms
+    """
+    return current_a ** 2 * rds_on_ohm
+
+
+def junction_temp_from_stack(current_a, rds_on_ohm, layers, area_m2,
+                             h, heatsink_area_m2, t_ambient_c):
+    """Return (Tj in degrees C, list of (name, Rth in C/W)).
+
+    The list goes from the die side to the air, so the biggest Rth
+    in it is the bottleneck.
+
+    layers           -- list of (material name, thickness in meters)
+    area_m2          -- area heat flows through in the solid layers
+    h                -- convection coefficient in W/(m^2*K)
+    heatsink_area_m2 -- heatsink surface area touching the air
+    t_ambient_c      -- air temperature in degrees C
+    """
+    # Resistance of each solid layer
+    rth_list = []
+    for material, thickness_m in layers:
+        rth = layer_rth(thickness_m, MATERIALS[material], area_m2)
+        rth_list.append((material, rth))
+
+    # Last step: from the heatsink surface into the air
+    rth_air = heatsink_rth(h, heatsink_area_m2)
+    rth_list.append(("convection", rth_air))
+
+    total_rth = stack_rth(layers, area_m2) + rth_air
+    power_w = conduction_loss(current_a, rds_on_ohm)
+    tj = junction_temp(power_w, total_rth, t_ambient_c)
+
+    return tj, rth_list
