@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" stroke-linejoin="round" stroke-linecap="round">
+  <!-- heat waves -->
+  <g fill="none" stroke="#e8825c" stroke-width="5">
+    <path d="M42 46 q-8 -9 0 -18 t0 -18"/>
+    <path d="M60 52 q-8 -9 0 -18 t0 -18"/>
+    <path d="M78 46 q-8 -9 0 -18 t0 -18"/>
+  </g>
+  <!-- chip pins -->
+  <g stroke="#8b8b93" stroke-width="4">
+    <path d="M24 84 v11 M36 90 v11 M48 96 v11 M96 84 v11 M84 90 v11 M72 96 v11"/>
+  </g>
+  <!-- chip body: left side, right side, top -->
+  <g stroke="#b4b4bc" stroke-width="3">
+    <path d="M12 72 L60 96 V108 L12 84 Z" fill="#26262a"/>
+    <path d="M108 72 L60 96 V108 L108 84 Z" fill="#313136"/>
+    <path d="M60 48 L108 72 L60 96 L12 72 Z" fill="#3b3b41"/>
+  </g>
+  <path d="M60 62 L80 72 L60 82 L40 72 Z" fill="#e8825c"/>
+</svg>

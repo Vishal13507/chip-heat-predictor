@@ -1,0 +1,13 @@
+# Look of the app (colors, corners, font). Dark, so it is easy on the eyes.
+[theme]
+base = "dark"
+primaryColor = "#e8825c"             # warm coral, the "heat" color
+backgroundColor = "#19191b"          # dark gray, not pure black
+secondaryBackgroundColor = "#232326" # sidebar and input boxes
+textColor = "#d4d4d8"                # soft off-white, no glare
+borderColor = "#3a3a3f"
+baseRadius = "large"                 # rounded corners
+font = "-apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif"
+
+[client]
+toolbarMode = "minimal"              # hide developer buttons
