@@ -5,11 +5,13 @@ from thermal import (
     compare_substrates,
     conduction_loss,
     double_sided_temp,
+    electro_thermal_tj,
     heatsink_rth,
     junction_temp,
     junction_temp_from_stack,
     layer_rth,
     parallel_rth,
+    rds_at_temp,
     stack_rth,
     sweep_thickness,
 )
@@ -119,6 +121,36 @@ def test_double_sided_temp():
     assert isclose(tj, 25 + 2 * 11.025 * 11 / 22.025)
 
 
+def test_rds_at_temp():
+    # 0.02 ohm * (1 + 0.005 * (125 - 25)) = 0.02 * 1.5 = 0.03 ohm
+    assert isclose(rds_at_temp(0.02, 0.005, 125), 0.03)
+
+
+def test_electro_thermal_no_alpha():
+    # alpha = 0 means Rds never changes, so we get the old answer: 47.05 C
+    tj, rds, loops = electro_thermal_tj(10, 0.02, 0, 11.025, 25)
+    assert isclose(tj, 47.05)
+
+
+def test_electro_thermal_matches_hand_math():
+    # Tj - Ta = Rth * I^2 * Rds_25 * (1 + alpha * (Tj - 25))
+    # Let k = Rth * I^2 * Rds_25 = 11.025 * 100 * 0.02 = 22.05
+    # Solve for Tj: Tj = (Ta + k * (1 - 25 * alpha)) / (1 - k * alpha)
+    #             = (25 + 22.05 * 0.875) / (1 - 0.11025) = 49.78 C
+    k = 22.05
+    exact = (25 + k * (1 - 25 * 0.005)) / (1 - k * 0.005)
+    tj, rds, loops = electro_thermal_tj(10, 0.02, 0.005, 11.025, 25)
+    assert isclose(tj, exact, abs_tol=0.01)
+    assert tj > 47.05  # hotter than the fixed-Rds answer
+
+
+def test_electro_thermal_runaway():
+    # k * alpha = 11.025 * 40^2 * 0.02 * 0.005 = 1.76, which is >= 1
+    # so each loop adds more heat than the last: no answer
+    tj, rds, loops = electro_thermal_tj(40, 0.02, 0.005, 11.025, 25)
+    assert tj is None
+
+
 # Lets you run this file directly with: python3 test_thermal.py
 if __name__ == "__main__":
     test_junction_temp()
@@ -132,4 +164,8 @@ if __name__ == "__main__":
     test_compare_substrates()
     test_parallel_rth()
     test_double_sided_temp()
+    test_rds_at_temp()
+    test_electro_thermal_no_alpha()
+    test_electro_thermal_matches_hand_math()
+    test_electro_thermal_runaway()
     print("All tests passed")

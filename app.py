@@ -9,8 +9,9 @@ import pandas as pd
 import streamlit as st
 
 from thermal import (MATERIALS, compare_substrates, conduction_loss,
-                     double_sided_temp, junction_temp_from_stack,
-                     parallel_rth, sweep_thickness)
+                     double_sided_temp, electro_thermal_tj,
+                     junction_temp_from_stack, parallel_rth,
+                     sweep_thickness)
 from visuals import flow_chart, stack_drawing
 
 st.set_page_config(page_title="Chip Heat Predictor",
@@ -32,6 +33,15 @@ current_a = st.sidebar.number_input("Current (A)", min_value=0.0, value=10.0)
 rds_on_mohm = st.sidebar.number_input("On-resistance R_ds(on) (mOhm)",
                                       min_value=0.0, value=7.0)
 t_ambient_c = st.sidebar.number_input("Ambient temperature (°C)", value=25.0)
+
+# Rds_on grows as the chip heats up, which makes more heat (a feedback loop)
+self_heating = st.sidebar.toggle("R_ds(on) rises with heat", value=False,
+                                 help="Treat R_ds(on) above as the 25 °C "
+                                      "datasheet value.")
+alpha_per_c = st.sidebar.number_input(
+    "Rise per °C (alpha, 1/°C)", min_value=0.0, value=0.005, step=0.001,
+    format="%.3f", disabled=not self_heating,
+    help="0.005 means R_ds(on) is 1.5x larger at 125 °C than at 25 °C.")
 
 st.sidebar.header("Cooling")
 area_mm2 = st.sidebar.number_input("Heat flow area (mm²)", min_value=1.0,
@@ -77,8 +87,32 @@ total_rth = sum(rth for name, rth in rth_list)
 
 # --- Main results, shown in the box at the top ---
 col1, col2, col3 = summary.columns(3)
-col1.metric("Junction temperature", f"{tj:.1f} °C", border=True)
-col2.metric("Heat produced", f"{power_w:.2f} W", border=True)
+
+if self_heating:
+    hot_tj, hot_rds_ohm, loops = electro_thermal_tj(
+        current_a, rds_on_ohm, alpha_per_c, total_rth, t_ambient_c)
+
+    if hot_tj is None:
+        col1.metric("Junction temperature", "Runaway", border=True)
+        col2.metric("Heat produced", "keeps rising", border=True)
+        summary.error("**Thermal runaway.** Each degree hotter adds more heat "
+                      "than the cooling can remove, so Tj never settles. "
+                      "Lower the current or improve the cooling.")
+    else:
+        # delta = how much hotter than if R_ds(on) stayed fixed
+        col1.metric("Junction temperature", f"{hot_tj:.1f} °C",
+                    f"{hot_tj - tj:+.1f} °C from self-heating",
+                    delta_color="inverse", border=True)
+        col2.metric("Heat produced",
+                    f"{conduction_loss(current_a, hot_rds_ohm):.2f} W",
+                    border=True)
+        summary.caption(f"R_ds(on) rose from {rds_on_mohm:.2f} to "
+                        f"{hot_rds_ohm * 1000:.2f} mOhm. Settled in {loops} "
+                        "loops. The tabs below keep R_ds(on) fixed.")
+else:
+    col1.metric("Junction temperature", f"{tj:.1f} °C", border=True)
+    col2.metric("Heat produced", f"{power_w:.2f} W", border=True)
+
 col3.metric("Thermal resistance", f"{total_rth:.2f} °C/W", border=True)
 
 breakdown_tab, sweep_tab, cooling_tab, measure_tab = st.tabs(

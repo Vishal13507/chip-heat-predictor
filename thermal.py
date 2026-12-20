@@ -178,3 +178,45 @@ def double_sided_temp(current_a, rds_on_ohm, layers, area_m2, h,
     power_w = conduction_loss(current_a, rds_on_ohm)
     tj = junction_temp(power_w, parallel_rth(bottom, top), t_ambient_c)
     return tj, bottom, top
+
+
+def rds_at_temp(rds_25_ohm, alpha_per_c, temp_c):
+    """Return the MOSFET on-resistance at a given temperature, in ohms.
+
+    rds_25_ohm  -- on-resistance at 25 C (the datasheet number), in ohms
+    alpha_per_c -- how fast Rds rises, per degree C (about 0.005 for silicon)
+    temp_c      -- junction temperature, in degrees C
+
+    Formula: Rds(T) = Rds_25 * (1 + alpha * (T - 25))
+    """
+    return rds_25_ohm * (1 + alpha_per_c * (temp_c - 25))
+
+
+def electro_thermal_tj(current_a, rds_25_ohm, alpha_per_c, total_rth,
+                       t_ambient_c, tolerance_c=0.01, max_loops=1000):
+    """Return (Tj in degrees C, Rds at that Tj in ohms, loops used).
+
+    Hotter chip -> higher Rds -> more I^2 * R heat -> hotter chip.
+    We guess Tj, compute the heat, compute a new Tj, and repeat
+    until Tj stops changing by more than tolerance_c.
+
+    If Tj never settles, that is thermal runaway: the chip keeps
+    heating until it fails. Then this returns (None, None, max_loops).
+
+    total_rth -- junction-to-ambient thermal resistance, in C/W
+    """
+    tj = t_ambient_c  # first guess: the chip is at air temperature
+
+    for loop in range(1, max_loops + 1):
+        rds = rds_at_temp(rds_25_ohm, alpha_per_c, tj)
+        power_w = conduction_loss(current_a, rds)
+        new_tj = junction_temp(power_w, total_rth, t_ambient_c)
+
+        # Settled: this loop barely changed the answer
+        if abs(new_tj - tj) < tolerance_c:
+            return new_tj, rds_at_temp(rds_25_ohm, alpha_per_c, new_tj), loop
+
+        tj = new_tj
+
+    # Ran out of loops without settling -> runaway
+    return None, None, max_loops
