@@ -15,6 +15,8 @@ Heat flows between touching cells like current through resistors.
 We keep updating every cell until the temperatures stop changing.
 """
 
+from thermal import layer_rth
+
 
 def solve_plate_2d(power_w, k, plate_width_m, thickness_m, die_width_m,
                    depth_m, t_sink_c, cells_across=40, tolerance_c=1e-6,
@@ -101,3 +103,39 @@ def solve_plate_2d(power_w, k, plate_width_m, thickness_m, die_width_m,
             return hottest, grid, loop
 
     return None, grid, max_loops
+
+
+def die_size_error(power_w, k, plate_width_m, thickness_m, depth_m,
+                   t_sink_c, die_widths_m, cells_across=40):
+    """Compare the 1D model with the 2D model for several die widths.
+
+    Returns a list of rows, one per die width:
+        (die width in m, 1D temp rise in C, 2D temp rise in C, 1D error in %)
+
+    The 1D model uses only the die area: it assumes heat goes straight
+    down and never spreads sideways. That is what the main app does.
+    The 2D model lets heat spread, so it is the "truth" here.
+    Error = (1D rise - 2D rise) / 2D rise * 100. Positive = 1D too hot.
+    """
+    dx = plate_width_m / cells_across
+    rows = []
+
+    for die_width_m in die_widths_m:
+        hottest, grid, loops = solve_plate_2d(
+            power_w, k, plate_width_m, thickness_m, die_width_m, depth_m,
+            t_sink_c, cells_across)
+        rise_2d = hottest - t_sink_c
+
+        # Use the die width the grid really used (a whole number of cells)
+        die_cells = max(1, round(die_width_m / dx))
+        die_area_m2 = die_cells * dx * depth_m
+
+        # Fair comparison: the 2D hottest cell sits at a cell center, half a
+        # cell below the top face, so its path down is thickness - dx / 2.
+        # Give the 1D model the same path length.
+        rise_1d = power_w * layer_rth(thickness_m - dx / 2, k, die_area_m2)
+
+        error_pct = (rise_1d - rise_2d) / rise_2d * 100
+        rows.append((die_width_m, rise_1d, rise_2d, error_pct))
+
+    return rows

@@ -12,6 +12,7 @@ from thermal import (MATERIALS, compare_substrates, conduction_loss,
                      double_sided_temp, electro_thermal_tj,
                      junction_temp_from_stack, parallel_rth,
                      sweep_thickness)
+from thermal2d import die_size_error
 from visuals import flow_chart, stack_drawing
 
 st.set_page_config(page_title="Chip Heat Predictor",
@@ -115,8 +116,9 @@ else:
 
 col3.metric("Thermal resistance", f"{total_rth:.2f} °C/W", border=True)
 
-breakdown_tab, sweep_tab, cooling_tab, measure_tab = st.tabs(
-    ["Breakdown", "Thickness sweep", "Substrate & cooling", "Measured data"])
+breakdown_tab, sweep_tab, cooling_tab, die_tab, measure_tab = st.tabs(
+    ["Breakdown", "Thickness sweep", "Substrate & cooling", "1D vs 2D",
+     "Measured data"])
 
 # --- Breakdown: what each layer adds ---
 # Same order as rth_list: five layers, then convection
@@ -219,6 +221,36 @@ with cooling_tab:
     st.caption(f"Bottom path {bottom_rth:.2f} °C/W in parallel with top path "
                f"{top_rth:.2f} °C/W. The top path copies the layers below the "
                "die. The other tabs are one-sided.")
+
+# --- How wrong is 1D for a small die? ---
+@st.cache_data  # the 2D solver is slow-ish, so remember its answers
+def die_size_rows():
+    # Fixed test plate: copper, 10 mm wide, 2 mm thick, 10 mm deep,
+    # 10 W, sink at 25 C. The % error does not depend on the power.
+    die_widths_m = [mm / 1000 for mm in range(1, 11)]  # 1 to 10 mm
+    return die_size_error(10, 400, 0.010, 0.002, 0.010, 25, die_widths_m)
+
+
+with die_tab:
+    st.subheader("When can you trust the 1D model?")
+
+    die_rows = []
+    for die_width_m, rise_1d, rise_2d, error_pct in die_size_rows():
+        die_rows.append({
+            "Die width (mm)": round(die_width_m * 1000),
+            "1D rise (°C)": round(rise_1d, 2),
+            "2D rise (°C)": round(rise_2d, 2),
+            "1D error (%)": round(error_pct, 1),
+        })
+
+    st.line_chart(pd.DataFrame(die_rows), x="Die width (mm)",
+                  y="1D error (%)", y_label="1D error (%)")
+    st.caption("Test plate: copper, 10 mm wide, 2 mm thick. The 1D model "
+               "ignores sideways spreading, so a small die reads too hot. "
+               "When the die covers the whole plate, 1D and 2D agree.")
+
+    with st.expander("See the table"):
+        st.table(die_rows)
 
 # --- Compare with a measurement ---
 with measure_tab:

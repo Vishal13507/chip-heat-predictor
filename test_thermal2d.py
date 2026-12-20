@@ -1,7 +1,7 @@
 from math import isclose
 
 from thermal import layer_rth
-from thermal2d import solve_plate_2d
+from thermal2d import die_size_error, solve_plate_2d
 
 # A copper plate, 10 mm wide, 2 mm thick, 10 mm deep, 10 W in, sink at 25 C
 K = 400
@@ -44,9 +44,21 @@ def test_heat_in_equals_heat_out():
     assert isclose(heat_out, POWER, rel_tol=1e-3)
 
 
+def test_1d_error_shrinks_as_die_grows():
+    # Small die: lots of sideways spreading -> 1D is far too hot.
+    # Full-width die: no spreading -> 1D and 2D agree.
+    widths = [0.001, 0.003, 0.005, 0.010]
+    rows = die_size_error(POWER, K, WIDTH, THICK, DEPTH, T_SINK, widths)
+    errors = [error_pct for width, rise_1d, rise_2d, error_pct in rows]
+    assert errors[0] > errors[1] > errors[2] > errors[3]
+    assert errors[0] > 0
+    assert abs(errors[3]) < 0.5  # full width: within half a percent
+
+
 # Lets you run this file directly with: python3 test_thermal2d.py
 if __name__ == "__main__":
     test_full_width_die_matches_1d()
     test_small_die_is_between_the_two_1d_guesses()
     test_heat_in_equals_heat_out()
+    test_1d_error_shrinks_as_die_grows()
     print("All 2D tests passed")
