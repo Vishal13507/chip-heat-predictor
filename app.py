@@ -20,7 +20,7 @@ st.set_page_config(page_title="Chip Heat Predictor",
 st.logo("assets/logo.svg", size="large")
 
 logo_col, title_col = st.columns([1, 6], vertical_alignment="center")
-logo_col.image("assets/logo.svg", width="stretch")
+logo_col.image("assets/logo.svg", width=80)  # pixels
 title_col.title("Chip Heat Predictor")
 title_col.caption("How hot will your transistor get? "
                   "Change any number and see.")
@@ -115,6 +115,13 @@ else:
     col2.metric("Heat produced", f"{power_w:.2f} W", border=True)
 
 col3.metric("Thermal resistance", f"{total_rth:.2f} °C/W", border=True)
+
+# Warn when the answer is hotter than a real part could survive
+shown_tj = hot_tj if self_heating else tj  # None means runaway
+if shown_tj is not None and shown_tj > 175:
+    summary.warning("Above 175 °C a real chip would likely fail. Most silicon "
+                    "and SiC parts are rated for 150 to 175 °C. Check the "
+                    "datasheet, then lower the current or improve cooling.")
 
 breakdown_tab, sweep_tab, cooling_tab, die_tab, measure_tab = st.tabs(
     ["Breakdown", "Thickness sweep", "Substrate & cooling", "1D vs 2D",
