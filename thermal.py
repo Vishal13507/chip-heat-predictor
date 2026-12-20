@@ -26,6 +26,19 @@ MATERIALS = {
     "Si3N4": 80,       # silicon nitride ceramic (varies a lot by grade)
     "FR4": 0.3,        # normal PCB material, a poor conductor
     "thermal_pad": 3,
+    "IMS_dielectric": 3,  # polymer insulator in an IMS board (about 1-8)
+}
+
+
+# Typical substrates, each as a list of (material name, thickness in meters).
+# Copper on the ceramic plates is left out: it adds very little resistance.
+SUBSTRATES = {
+    "Al2O3": [("Al2O3", 0.00063)],
+    "AlN": [("AlN", 0.00063)],
+    "Si3N4": [("Si3N4", 0.00032)],  # strong, so it can be made thinner
+    "IMS": [("copper", 0.000035),          # circuit copper
+            ("IMS_dielectric", 0.0001),    # electrical insulator
+            ("aluminum", 0.0015)],         # metal base
 }
 
 
@@ -120,3 +133,48 @@ def sweep_thickness(layers, layer_index, material, thicknesses_m, current_a,
             t_ambient_c)
         tj_list.append(tj)
     return tj_list
+
+
+def compare_substrates(layers, substrate_index, current_a, rds_on_ohm,
+                       area_m2, h, heatsink_area_m2, t_ambient_c):
+    """Return a list of (name, substrate Rth in C/W, Tj in degrees C).
+
+    Each option in SUBSTRATES takes the place of the layer at
+    substrate_index. All other layers stay the same.
+    The rest are the same as in junction_temp_from_stack.
+    """
+    results = []
+    for name, substrate_layers in SUBSTRATES.items():
+        above = layers[:substrate_index]
+        below = layers[substrate_index + 1:]
+        trial = above + substrate_layers + below
+        tj, rth_list = junction_temp_from_stack(
+            current_a, rds_on_ohm, trial, area_m2, h, heatsink_area_m2,
+            t_ambient_c)
+        results.append((name, stack_rth(substrate_layers, area_m2), tj))
+    return results
+
+
+def parallel_rth(rth_a, rth_b):
+    """Return the total of two thermal resistances in parallel, in C/W."""
+    return rth_a * rth_b / (rth_a + rth_b)
+
+
+def double_sided_temp(current_a, rds_on_ohm, layers, area_m2, h,
+                      heatsink_area_m2, top_heatsink_area_m2, t_ambient_c):
+    """Return (Tj in degrees C, bottom path Rth, top path Rth).
+
+    Heat leaves the die two ways at once. The bottom path is the normal
+    stack. The top path is assumed to copy it without the die (layers[0]),
+    with its own heatsink.
+
+    top_heatsink_area_m2 -- top heatsink surface area touching the air
+    The rest are the same as in junction_temp_from_stack.
+    """
+    bottom = stack_rth(layers, area_m2) + heatsink_rth(h, heatsink_area_m2)
+    top = (stack_rth(layers[1:], area_m2)
+           + heatsink_rth(h, top_heatsink_area_m2))
+
+    power_w = conduction_loss(current_a, rds_on_ohm)
+    tj = junction_temp(power_w, parallel_rth(bottom, top), t_ambient_c)
+    return tj, bottom, top

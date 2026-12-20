@@ -7,8 +7,9 @@ All the physics lives in thermal.py. This file only handles the screen.
 import pandas as pd
 import streamlit as st
 
-from thermal import (MATERIALS, conduction_loss, junction_temp_from_stack,
-                     sweep_thickness)
+from thermal import (MATERIALS, compare_substrates, conduction_loss,
+                     double_sided_temp, junction_temp_from_stack,
+                     parallel_rth, sweep_thickness)
 
 st.title("Chip Heat Predictor")
 
@@ -111,6 +112,44 @@ if sweep_materials:
                "always reads hotter.")
 else:
     st.write("Pick at least one material.")
+
+# --- Substrate comparison ---
+st.header("Substrate comparison")
+
+substrate_rows = []
+for name, rth, substrate_tj in compare_substrates(
+        layers, layer_names.index("Substrate"), current_a, rds_on_ohm,
+        area_m2, h, heatsink_area_m2, t_ambient_c):
+    substrate_rows.append({
+        "Substrate": name,
+        "Substrate Rth (°C/W)": round(rth, 3),
+        "Tj (°C)": round(substrate_tj, 2),
+    })
+st.table(substrate_rows)
+st.bar_chart(pd.DataFrame(substrate_rows), x="Substrate",
+             y="Substrate Rth (°C/W)")
+st.caption("Typical thicknesses: Al2O3 and AlN 0.63 mm, Si3N4 0.32 mm. "
+           "IMS is 35 µm copper + 0.1 mm insulator + 1.5 mm aluminum.")
+
+# --- Double-sided cooling ---
+st.header("Double-sided cooling")
+
+top_heatsink_cm2 = st.number_input("Top heatsink surface area (cm²)",
+                                   min_value=1.0, value=heatsink_cm2)
+
+double_tj, bottom_rth, top_rth = double_sided_temp(
+    current_a, rds_on_ohm, layers, area_m2, h, heatsink_area_m2,
+    top_heatsink_cm2 / 1e4, t_ambient_c)
+
+col1, col2, col3 = st.columns(3)
+col1.metric("Tj, one side", f"{tj:.1f} °C")
+col2.metric("Tj, two sides", f"{double_tj:.1f} °C",
+            f"{double_tj - tj:.1f} °C", delta_color="inverse")
+col3.metric("Total Rth, two sides",
+            f"{parallel_rth(bottom_rth, top_rth):.2f} °C/W")
+st.caption(f"Bottom path {bottom_rth:.2f} °C/W in parallel with top path "
+           f"{top_rth:.2f} °C/W. The top path copies the layers below the "
+           "die. The rest of this page is one-sided.")
 
 # --- Compare with a measurement ---
 st.header("Compare with measured data")

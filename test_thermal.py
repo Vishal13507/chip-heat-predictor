@@ -2,11 +2,14 @@ from math import isclose
 
 from thermal import (
     MATERIALS,
+    compare_substrates,
     conduction_loss,
+    double_sided_temp,
     heatsink_rth,
     junction_temp,
     junction_temp_from_stack,
     layer_rth,
+    parallel_rth,
     stack_rth,
     sweep_thickness,
 )
@@ -82,6 +85,40 @@ def test_sweep_thickness():
     assert layers[1] == ("thermal_pad", 0.0003)  # original not changed
 
 
+def test_compare_substrates():
+    # area = 0.0001 m^2, copper = 0.025 C/W, convection = 10 C/W, P = 2 W
+    # Al2O3: 0.00063 / (24 * 0.0001) = 0.2625 C/W
+    # Tj = 25 + 2 * (0.025 + 0.2625 + 10) = 45.575 C
+    layers = [("copper", 0.001), ("FR4", 0.0016)]
+    results = compare_substrates(
+        layers, 1, current_a=10, rds_on_ohm=0.02, area_m2=0.0001, h=10,
+        heatsink_area_m2=0.01, t_ambient_c=25)
+
+    names = [name for name, rth, tj in results]
+    assert names == ["Al2O3", "AlN", "Si3N4", "IMS"]
+    assert isclose(results[0][1], 0.2625)
+    assert isclose(results[0][2], 45.575)
+    assert layers[1] == ("FR4", 0.0016)  # original not changed
+
+
+def test_parallel_rth():
+    # two equal paths give half: 10 and 10 -> 5 C/W
+    assert isclose(parallel_rth(10, 10), 5)
+
+
+def test_double_sided_temp():
+    # bottom = 0.025 + 1 + 10 = 11.025 C/W, top (no die) = 1 + 10 = 11 C/W
+    # total = 11.025 * 11 / 22.025, P = 2 W
+    layers = [("copper", 0.001), ("thermal_pad", 0.0003)]
+    tj, bottom, top = double_sided_temp(
+        current_a=10, rds_on_ohm=0.02, layers=layers, area_m2=0.0001, h=10,
+        heatsink_area_m2=0.01, top_heatsink_area_m2=0.01, t_ambient_c=25)
+
+    assert isclose(bottom, 11.025)
+    assert isclose(top, 11)
+    assert isclose(tj, 25 + 2 * 11.025 * 11 / 22.025)
+
+
 # Lets you run this file directly with: python3 test_thermal.py
 if __name__ == "__main__":
     test_junction_temp()
@@ -92,4 +129,7 @@ if __name__ == "__main__":
     test_junction_temp_from_stack()
     test_materials()
     test_sweep_thickness()
+    test_compare_substrates()
+    test_parallel_rth()
+    test_double_sided_temp()
     print("All tests passed")
