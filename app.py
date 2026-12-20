@@ -4,6 +4,7 @@ Run it with:  streamlit run app.py
 All the physics lives in thermal.py. This file only handles the screen.
 """
 
+import pandas as pd
 import streamlit as st
 
 from thermal import MATERIALS, conduction_loss, junction_temp_from_stack
@@ -78,3 +79,42 @@ st.table(rows)
 # The biggest resistance is the bottleneck
 worst = max(rows, key=lambda row: row["Rth (°C/W)"])
 st.info(f"Bottleneck: {worst['Layer']} ({worst['Rth (°C/W)']} °C/W)")
+
+# --- Compare with a measurement ---
+st.header("Compare with measured data")
+st.write("Upload a CSV with two columns: time_s, temp_c")
+
+# The sensor sits somewhere in the stack, not on the die.
+# It only "sees" the rise across the resistances between it and the air.
+spots = [f"Below {label}" for label, material, mm in default_layers]
+spot = st.selectbox("Where is the sensor?", spots, index=len(spots) - 1)
+
+first_after = spots.index(spot) + 1  # first resistance past the sensor
+rth_to_air = sum(rth for name, rth in rth_list[first_after:])
+predicted_c = t_ambient_c + power_w * rth_to_air
+
+uploaded = st.file_uploader("Measured temperatures (CSV)", type="csv")
+
+if uploaded is not None:
+    data = pd.read_csv(uploaded)
+    if "time_s" not in data.columns or "temp_c" not in data.columns:
+        st.error("The CSV needs the column names time_s and temp_c.")
+    elif data.empty:
+        st.error("The CSV has no readings.")
+    else:
+        # The model is steady-state, so only use the end of the run
+        last = data["temp_c"].tail(10)
+        measured_c = last.mean()
+        error_c = predicted_c - measured_c
+
+        col1, col2, col3 = st.columns(3)
+        col1.metric("Predicted at sensor", f"{predicted_c:.1f} °C")
+        col2.metric("Measured (last 10 avg)", f"{measured_c:.1f} °C")
+        col3.metric("Error (pred - meas)", f"{error_c:+.1f} °C")
+
+        if last.max() - last.min() > 0.5:
+            st.warning("Temperature is still changing, so it is not steady "
+                       "yet. Record for longer.")
+
+        data["predicted_c"] = predicted_c  # flat line for comparison
+        st.line_chart(data, x="time_s", y=["temp_c", "predicted_c"])
