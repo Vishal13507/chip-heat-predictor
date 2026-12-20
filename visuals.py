@@ -162,3 +162,40 @@ def flow_chart(current_a, rds_on_mohm, power_w, total_rth, t_ambient_c, tj_c):
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 100" '
             'width="600" height="100" font-family="-apple-system, Helvetica, '
             f'sans-serif">{parts}</svg>')
+
+
+def heat_map(grid, die_width_mm, plate_width_mm, t_sink_c):
+    """Return a side view of the 2D plate as SVG text, one square per cell.
+
+    grid[row][col] holds cell temperatures in C. Row 0 is the top.
+    """
+    cell = 16  # size of one cell on screen, in pixels
+    width = len(grid[0]) * cell
+    height = len(grid) * cell
+    top = 40  # room above the plate for the die
+    hottest = max(max(row) for row in grid)
+    rise = hottest - t_sink_c
+
+    parts = ""
+    for r, row in enumerate(grid):
+        for c, temp in enumerate(row):
+            fraction = (temp - t_sink_c) / rise if rise else 0
+            color = heat_color(fraction)
+            parts += (f'<rect x="{c * cell}" y="{top + r * cell}" '
+                      f'width="{cell}" height="{cell}" fill="{color}" '
+                      f'stroke="{color}"/>')
+
+    # the die: a bar on top, centered, to the same scale as the plate
+    die_width = width * die_width_mm / plate_width_mm
+    die_x = (width - die_width) / 2
+    parts += (f'<rect x="{die_x}" y="{top - 14}" width="{die_width}" '
+              f'height="12" fill="{heat_color(1)}"/>')
+    parts += words(width / 2, 14, f"die {die_width_mm:g} mm, hottest "
+                   f"{hottest:.2f} °C", 15, TEXT, "middle", True)
+    parts += words(width / 2, top + height + 22,
+                   f"heatsink held at {t_sink_c:g} °C", 13, FAINT, "middle")
+
+    return ('<svg xmlns="http://www.w3.org/2000/svg" '
+            f'viewBox="0 0 {width} {top + height + 32}" width="{width}" '
+            f'height="{top + height + 32}" font-family="-apple-system, '
+            f'Helvetica, sans-serif">{parts}</svg>')

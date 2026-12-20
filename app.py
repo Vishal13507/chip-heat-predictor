@@ -12,8 +12,8 @@ from thermal import (MATERIALS, compare_substrates, conduction_loss,
                      double_sided_temp, electro_thermal_tj,
                      junction_temp_from_stack, parallel_rth,
                      sweep_thickness)
-from thermal2d import die_size_error
-from visuals import flow_chart, stack_drawing
+from thermal2d import die_size_error, solve_plate_2d
+from visuals import flow_chart, heat_map, stack_drawing
 
 st.set_page_config(page_title="Chip Heat Predictor",
                    page_icon="assets/logo.svg")
@@ -232,6 +232,17 @@ def die_size_rows():
 
 
 with die_tab:
+    st.subheader("Watch the heat spread")
+
+    die_mm = st.slider("Die width (mm)", min_value=1, max_value=10, value=2)
+    # Same test plate as the chart below
+    hottest, grid, loops = solve_plate_2d(10, 400, 0.010, 0.002,
+                                          die_mm / 1000, 0.010, 25)
+    st.image(heat_map(grid, die_mm, 10, 25), width="stretch")
+    st.caption("Side cut of a copper plate, 10 mm wide and 2 mm thick, with "
+               "10 W going in. Orange is hottest. A small die makes the heat "
+               "fan out sideways.")
+
     st.subheader("When can you trust the 1D model?")
 
     die_rows = []
