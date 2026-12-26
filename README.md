@@ -1,5 +1,8 @@
 # Chip Heat Predictor
 
+**Live app: [chip-heat-predictor.streamlit.app](https://chip-heat-predictor.streamlit.app)**
+(a free host, so the first load after a quiet spell can take a minute)
+
 A Python and Streamlit app that predicts the junction temperature (Tj) of a
 power transistor from a 1D thermal resistance stack:
 
@@ -61,6 +64,23 @@ Formulas, units and worked examples are in [docs/physics.md](docs/physics.md).
 - Not yet compared with measured sensor data.
 
 Details are in [docs/validation.md](docs/validation.md).
+
+## Built with AI help
+
+I built this with Claude Code (an AI coding assistant from Anthropic). It wrote
+and revised much of the code, tests, drawings and docs while I chose the project,
+the model and the next step, and reviewed the results.
+
+What that means for how far to trust it:
+
+- The physics formulas are standard, and each one is explained in
+  [docs/physics.md](docs/physics.md).
+- Correctness checks are the tests (`test_thermal.py`, `test_thermal2d.py`), a hand
+  calculation, and one datasheet comparison. All of these are in
+  [docs/validation.md](docs/validation.md).
+- Some validation inputs are my assumptions, not datasheet values. They are marked
+  as assumed.
+- It has not yet been compared with measured sensor data.
 
 ## Limitations
 
